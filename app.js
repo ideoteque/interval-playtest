@@ -28,17 +28,35 @@ function save(){
  try{localStorage.setItem(STORE,JSON.stringify(saved));$('#save-status').textContent='GUARDADO NESTE DISPOSITIVO';}catch{$('#save-status').textContent='USA «GUARDAR» PARA EXPORTAR';}
 }
 function score(p){return intervalScore(game.players[p].grid,3,game.done);}
+// UX v0.6 prototype: score preview, circuit traces and last move.
+const CELL_X=[48.05,194.77,341.49,488.2],CELL_Y=[49.15,197.29,345.44],CELL=144;
+let lastMove=null;
+const focusPlayer=()=>mode==='ai'?0:current(game);
+const humanTurn=()=>canAct()&&!isAI();
+function placementPreview(p,card){
+ const grid=game.players[p].grid,base=intervalScore(grid,3,true).total;
+ return grid.map((c,i)=>{if(c)return null;const g=grid.slice();g[i]=card;const s=intervalScore(g,3,true);return {gain:s.total-base,edges:[...s.horizontal,...s.vertical].filter(e=>e.includes(i))};});
+}
+const bestGain=(p,card)=>Math.max(...placementPreview(p,card).filter(Boolean).map(x=>x.gain));
+function traceHTML([a,b],cls,star){
+ const ax=CELL_X[a%4]+CELL/2,ay=CELL_Y[Math.floor(a/4)]+CELL/2,bx=CELL_X[b%4]+CELL/2,by=CELL_Y[Math.floor(b/4)]+CELL/2;
+ const mx=(ax+bx)/2,my=(ay+by)/2,h=ay===by,L=24,x1=h?mx-L:mx,x2=h?mx+L:mx,y1=h?my:my-L,y2=h?my:my+L;
+ return `<g class="trace ${cls} ${star?'star':''}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x1}" cy="${y1}" r="6"/><circle cx="${x2}" cy="${y2}" r="6"/></g>`;
+}
 function renderBoards(){
  const boardHTML=p=>{const a=game.players[p];
   const s=score(p),active=!game.done&&current(game)===p;
+  const card=active&&taken!==null&&humanTurn()?game.market.find(c=>c.v===taken):null,preview=card?placementPreview(p,card):null;
+  const topGain=preview?Math.max(...preview.filter(Boolean).map(x=>x.gain)):0;
+  const traces=[...s.horizontal,...s.vertical].map(e=>traceHTML(e,lastMove?.p===p&&e.includes(lastMove.cell)?'new':'',a.grid[e[0]].k===4)).join('')+(preview?preview.map((x,i)=>x&&x.edges.length?`<g class="pv" data-pv="${i}">${x.edges.map(e=>traceHTML(e,'preview',card.k===4)).join('')}</g>`:'').join(''):'');
   const art=coop()?`motherboard-${session.roles[p].board.toLowerCase()}.png`:'motherboard.png';
-  return `<article class="player-board ${active?'active':''}" data-player="${p}"><div class="player-title"><strong>${name(p)}</strong><small>${a.grid.filter(Boolean).length}/12</small><button class="player-score" data-score="${p}" aria-label="Ver pontuação de ${name(p)}"><b>${s.total}</b> pts${!game.done&&s.finalBonusPotential?`<sup>+${s.finalBonusPotential} no fim</sup>`:''}</button></div><div class="mat"><img class="board-art" src="assets/${art}" alt="Base ${coop()?session.roles[p].board:'individual'} com grelha de três linhas e quatro colunas">${a.grid.map((c,i)=>{
+  return `<article class="player-board ${active?'active':''} ${!coop()&&p===focusPlayer()?'focus':''}" data-player="${p}"><div class="player-title"><strong>${name(p)}</strong><small>${a.grid.filter(Boolean).length}/12</small><button class="player-score" data-score="${p}" aria-label="Ver pontuação de ${name(p)}"><b>${s.total}</b> pts${!game.done&&s.finalBonusPotential?`<sup>+${s.finalBonusPotential} no fim</sup>`:''}</button></div><div class="mat"><img class="board-art" src="assets/${art}" alt="Base ${coop()?session.roles[p].board:'individual'} com grelha de três linhas e quatro colunas">${a.grid.map((c,i)=>{
    const left=([48.05,194.77,341.49,488.2][i%4]/680.31)*100,top=([49.15,197.29,345.44][Math.floor(i/4)]/538.58)*100;
-   const available=!c&&active&&taken!==null&&canAct();
-   return `<button class="cell ${c?'occupied':'empty'} ${available?'available':''}" style="left:${left}%;top:${top}%" data-cell="${i}" data-player="${p}" ${available?'':'disabled'} aria-label="${name(p)}, linha ${Math.floor(i/4)+1}, coluna ${i%4+1}${c?', '+cardLabel(c):', casa livre'}">${c?cardHTML(c):''}</button>`;
-  }).join('')}</div></article>`;
+   const available=!c&&active&&taken!==null&&canAct(),gain=preview?.[i]?.gain,best=preview&&gain===topGain&&topGain>0;
+   return `<button class="cell ${c?'occupied':'empty'} ${available?'available':''} ${best?'best':''} ${lastMove?.p===p&&lastMove.cell===i?'last':''}" style="left:${left}%;top:${top}%" data-cell="${i}" data-player="${p}" ${available?'':'disabled'} aria-label="${name(p)}, linha ${Math.floor(i/4)+1}, coluna ${i%4+1}${c?', '+cardLabel(c):', casa livre'}${available&&preview?`, vale ${gain} ${pointWord(gain)}`:''}">${c?cardHTML(c):available&&preview?(gain>0?`<span class="gain">+${gain}</span>`:''):''}</button>`;
+  }).join('')}<svg class="traces" viewBox="0 0 680.31 538.58" aria-hidden="true">${traces}</svg></div></article>`;
  };
- $('#boards').classList.toggle('coop-boards',coop());
+ $('#boards').classList.toggle('coop-boards',coop());$('#boards').classList.toggle('has-focus',!coop());$('#boards').style.setProperty('--minis',Math.max(1,game.n-1));
  if(coop())$('#boards').innerHTML=[0,1].map(team=>{const a=session.roles.findIndex(r=>r.team===team&&r.board==='A'),b=session.roles.findIndex(r=>r.team===team&&r.board==='B');return `<section class="team-stack ${game.done?'joined':''}" aria-label="Equipa ${team+1}, base A em cima e B em baixo"><div class="team-heading">EQUIPA ${team+1}<span>${game.done?'RAID 2 · UNIÃO FINAL':'A ↓ · ↑ B'}</span></div>${boardHTML(a)}${game.done?'<div class="raid-seam" aria-label="Fronteira RAID 2"></div>':''}${boardHTML(b)}</section>`;}).join('');
  else $('#boards').innerHTML=game.players.map((_,p)=>boardHTML(p)).join('');
 }
@@ -50,7 +68,8 @@ function renderMarket(){
  $('#market-cards').innerHTML=cards.map((c,i)=>{
   const isOffer=card?.v===c.v,highlight=legal.includes(c.v)&&taken===null,allowed=highlight&&canAct(),draggable=taken===c.v&&canAct();
   const left=([23.6,188.01,352.42,516.83,693.57,857.98,1022.39][i])/1360.63*100;
-  return `<button class="market-card ${isOffer?'offered':''} ${highlight?'legal':''} ${taken===c.v?'chosen':''} ${card&&!legal.includes(c.v)&&!isOffer?'dimmed':''}" data-market="${c.v}" style="left:${left}%;touch-action:${allowed||draggable?'none':'auto'}" ${allowed||draggable?'':'disabled'} aria-label="${cardLabel(c)}${isOffer?', carta entregue, não pode ser retirada':allowed?', vizinha disponível':''}">${cardHTML(c)}</button>`;
+  const chip=highlight&&humanTurn()?bestGain(current(game),c):null;
+  return `<button class="market-card ${isOffer?'offered':''} ${highlight?'legal':''} ${taken===c.v?'chosen':''} ${card&&!legal.includes(c.v)&&!isOffer?'dimmed':''}" data-market="${c.v}" style="left:${left}%;touch-action:${allowed||draggable?'none':'auto'}" ${allowed||draggable?'':'disabled'} aria-label="${cardLabel(c)}${isOffer?', carta entregue, não pode ser retirada':allowed?`, vizinha disponível${chip!==null?`, até ${chip} ${pointWord(chip)}`:''}`:''}">${cardHTML(c)}${chip!==null?`<span class="gain-chip">${chip>0?'até +'+chip:'+0'}</span>`:''}</button>`;
  }).join('');
  $('#draw-pile').innerHTML=game.deck.length?`<div class="pile-position">${backHTML()}</div>`:'';
  $('#deck-count').textContent=`${game.deck.length} NO MONTE`;
@@ -98,7 +117,7 @@ async function selectOffer(h,automated=false){
  if((!automated&&!canAct())||busy||!game.players[current(game)].hand[h])return;
  const gen=generation,c=game.players[current(game)].hand[h],from=rect($(`[data-hand="${h}"] .card`)||$('.hand .card'));
  offered=h;taken=null;busy=true;render();
- const target=$(`[data-market="${c.v}"]`);const prev=target.style.visibility;target.style.visibility='hidden';
+ const target=$(`[data-market="${c.v}"]`),sec=$('.market-section');if(sec.scrollWidth>sec.clientWidth){const r=rect(target),q=rect(sec);sec.scrollBy({left:r.left+r.width/2-(q.left+q.width/2),behavior:'instant'});}const prev=target.style.visibility;target.style.visibility='hidden';
  await fly(c,from,rect(target));if(gen!==generation)return;target.style.visibility=prev;busy=false;render();
  announce(`Carta ${c.v} entregue. Escolhe ${neighbors(game,h).join(' ou ')}.`);
  if(!automated)$(`[data-market="${neighbors(game,h)[0]}"]`)?.focus({preventScroll:true});
@@ -111,11 +130,12 @@ function takeNeighbor(v,automated=false){
 async function place(cell,automated=false){
  if((!automated&&!canAct())||busy||taken===null)return;
  const gen=generation,p=current(game),m={h:offered,v:taken,cell},c=game.market.find(c=>c.v===taken),from=rect($(`[data-market="${taken}"]`)),to=rect($(`.cell[data-player="${p}"][data-cell="${cell}"]`));
- let next;try{next=sessionMove(session,m);}catch(e){toast(e.message);return;}
+ let next;try{next=sessionMove(session,m);}catch(e){toast(e.message);return;}const before=score(p).total;
  busy=true;render();
  await fly(c,from,to);
  if(gen!==generation)return;
- sync(next);offered=null;taken=null;busy=false;save();render();
+ sync(next);offered=null;taken=null;busy=false;lastMove={p,cell};save();render();
+ const gained=score(p).total-before;if(gained>0&&!reduce.matches){const pop=document.createElement('span');pop.className='score-pop';pop.textContent=`+${gained}`;$(`.player-board[data-player="${p}"] .player-score`)?.append(pop);}
  announce(`${name(p)} colocou ${c.v} na linha ${Math.floor(cell/4)+1}, coluna ${cell%4+1}.`);
  if(!game.done){const draw=game.players[p].hand.at(-1);if(current(game)===p&&draw)await fly(draw,rect($('.pile-position')),rect($('.hand .card')));}
  if(game.done){showResults();return;}
@@ -137,12 +157,12 @@ async function driveAI(){
  finally{if(gen===generation){driverActive=false;render();if(canAct())$('[data-hand="0"]')?.focus({preventScroll:true});}}
 }
 function start(n,seed,newMode,variant='classic',teamRace=false){
- generation++;offered=null;taken=null;busy=false;driverActive=false;sync(createSession({n,seed,mode:newMode,variant,championship:teamRace}));save();render();$('#setup-dialog').close();announce(`Começa ${name(current(game))}.`);driveAI();
+ generation++;lastMove=null;offered=null;taken=null;busy=false;driverActive=false;sync(createSession({n,seed,mode:newMode,variant,championship:teamRace}));save();render();$('#setup-dialog').close();announce(`Começa ${name(current(game))}.`);driveAI();
 }
 function resume(record){
- const restored=restoreSession(record);generation++;sync(restored);offered=null;taken=null;busy=false;driverActive=false;save();render();$('#setup-dialog').close();if(coop()&&session.options.coopOrder==='legacy')toast('Esta gravação mantém a ordem anterior. Inicia uma nova sessão CO-OP para usar a ordem corrigida.');if(game.done)showResults();else driveAI();
+ const restored=restoreSession(record);generation++;lastMove=null;sync(restored);offered=null;taken=null;busy=false;driverActive=false;save();render();$('#setup-dialog').close();if(coop()&&session.options.coopOrder==='legacy')toast('Esta gravação mantém a ordem anterior. Inicia uma nova sessão CO-OP para usar a ordem corrigida.');if(game.done)showResults();else driveAI();
 }
-function advance(){if(!game?.done||session.finished||busy)return;try{const next=nextRound(session);generation++;offered=null;taken=null;busy=false;driverActive=false;sync(next);$('#info-dialog').close();save();render();announce(`Partida ${session.rounds.length}. Começa ${name(current(game))}.`);driveAI();}catch(e){toast(e.message);}}
+function advance(){if(!game?.done||session.finished||busy)return;try{const next=nextRound(session);generation++;lastMove=null;offered=null;taken=null;busy=false;driverActive=false;sync(next);$('#info-dialog').close();save();render();announce(`Partida ${session.rounds.length}. Começa ${name(current(game))}.`);driveAI();}catch(e){toast(e.message);}}
 function setupDialog(){
  $('#resume-btn').hidden=!saved;$('#setup-error').textContent='';$('#setup-dialog [data-close]').hidden=!game;
  $('#setup-dialog').showModal();
@@ -176,7 +196,7 @@ function showResults(){
 }
 function undo(){
  if(busy||driverActive||!history.length)return;
- generation++;sync(undoSession(session));offered=null;taken=null;save();render();toast(mode==='ai'?'Voltaste ao teu turno anterior.':'Último turno desfeito.');driveAI();
+ generation++;lastMove=null;sync(undoSession(session));offered=null;taken=null;save();render();toast(mode==='ai'?'Voltaste ao teu turno anterior.':'Último turno desfeito.');driveAI();
 }
 function exportGame(){
  if(!game)return;const b=new Blob([JSON.stringify(sessionRecord(session),null,2)],{type:'application/json'}),url=URL.createObjectURL(b);const a=document.createElement('a');a.href=url;a.download=`interval-${session.options.variant}-${session.options.seed}-partida-${session.rounds.length}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -206,6 +226,9 @@ document.addEventListener('click',e=>{
 });
 $('#import-file').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{if(file.size>2000000)throw Error('O ficheiro é demasiado grande.');const rec=JSON.parse(await file.text());restoreSession(rec);$('#info-dialog').close();resume(rec);toast('Sessão carregada.');}catch{toast('Não foi possível carregar este ficheiro de partida.');}});
 $('#setup-dialog').addEventListener('cancel',e=>{if(!game)e.preventDefault();});
+function showPreview(cell){$$('.traces .pv').forEach(g=>g.classList.toggle('show',!!cell&&g.dataset.pv===cell.dataset.cell&&g.closest('.player-board')===cell.closest('.player-board')));}
+document.addEventListener('pointerover',e=>showPreview(e.target.closest?.('.cell.available')));
+document.addEventListener('focusin',e=>showPreview(e.target.closest?.('.cell.available')));
 // Pointer events cover touch, Pencil and mouse. The normal tap sequence remains available.
 let drag=null,suppressClick=false;
 document.addEventListener('pointerdown',e=>{
@@ -218,7 +241,7 @@ document.addEventListener('pointermove',e=>{
  if(!drag.active&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>9){
   drag.active=true;taken=drag.v;render();drag.el=document.createElement('div');drag.el.className='flying-card drag-ghost';drag.el.innerHTML=cardHTML(game.market.find(c=>c.v===drag.v));drag.el.style.width=`${drag.from.width}px`;document.body.append(drag.el);
  }
- if(drag.active){e.preventDefault();Object.assign(drag.el.style,{left:`${e.clientX-drag.from.width/2}px`,top:`${e.clientY-drag.from.width/2}px`});$$('.drop-target').forEach(x=>x.classList.remove('drop-target'));const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('.cell.available');hit?.classList.add('drop-target');}
+ if(drag.active){e.preventDefault();Object.assign(drag.el.style,{left:`${e.clientX-drag.from.width/2}px`,top:`${e.clientY-drag.from.width/2}px`});$$('.drop-target').forEach(x=>x.classList.remove('drop-target'));const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('.cell.available');hit?.classList.add('drop-target');showPreview(hit);}
 },{passive:false});
 document.addEventListener('pointerup',e=>{if(!drag||drag.pointer!==e.pointerId)return;const d=drag;drag=null;if(!d.active)return;d.el.remove();$$('.drop-target').forEach(x=>x.classList.remove('drop-target'));const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest('.cell.available');suppressClick=true;setTimeout(()=>suppressClick=false,0);if(cell)place(Number(cell.dataset.cell));else{render();announce('Escolhe uma casa livre para colocar a carta.');}});
 document.addEventListener('pointercancel',()=>{if(drag?.active){drag.el.remove();render();}drag=null;});

@@ -37,3 +37,53 @@ dialog{color-scheme:dark;--ink:#f0eadd;--muted:#ada4bb;--mint:#acd1c6;--line:#ff
 .sound-dialog{width:min(420px,calc(100vw - 28px))}.sound-dialog h2{font-size:25px;font-weight:400;margin:20px 0 12px}.sound-dialog p{font-size:13px;line-height:1.6;color:var(--muted)}
 .sound-dialog .primary{width:100%;margin:12px 0 24px}.sound-volume{display:flex;justify-content:space-between;font-size:12px}.sound-dialog input[type=range]{width:100%;accent-color:#acd1c6;min-height:44px;cursor:pointer}.sound-dialog .sound-note{font-size:10px;margin:20px 0 0}.sound-setup{margin-top:12px}
 @media(max-width:650px){.top-actions .sound-button .sound-label{display:none}.top-actions .sound-button{font-size:17px;padding:7px;min-width:32px}.topbar{flex-wrap:wrap}.top-actions{margin-left:auto}}
+
+/* UX v0.6 prototype · score preview, circuit traces, last move, iPhone layout. */
+.cell{container-type:inline-size}
+.cell.empty{background:#8c8b83;box-shadow:inset 0 1px 4px #0005,inset 0 0 0 1px #00000014}
+.cell.empty.available{background:#a3a299;outline:1.5px dashed #25251f55;outline-offset:-5px}
+.cell.empty.available:after{content:none}
+.cell.empty.available.best{background:#acd1c6;outline:2px solid #25251f;outline-offset:-4px}
+.cell.empty.available:hover,.cell.empty.drop-target{background:#c3e2d8;outline:2px solid #25251f;outline-offset:-2px}
+.cell .gain{font:900 30cqw/1 Doto,monospace;color:#25251f;pointer-events:none;letter-spacing:-1px}
+.cell .gain.zero{color:#25251f55;font-size:24cqw}
+.cell.last .card{box-shadow:0 0 0 2px #f4f0e7,0 0 16px 2px #f4f0e7aa}
+.traces{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}
+.trace line{stroke:#acd1c6;stroke-width:8;stroke-linecap:round}
+.trace circle{fill:#25251f;stroke:#acd1c6;stroke-width:3.5}
+.trace{filter:drop-shadow(0 0 5px #acd1c6cc)}
+.trace.star line{stroke:var(--yellow)}
+.trace.star circle{stroke:var(--yellow)}
+.trace.star{filter:drop-shadow(0 0 6px #ffbf00cc)}
+.trace.new{transform-box:fill-box;transform-origin:center;animation:trace-in .7s var(--ease) both}
+@keyframes trace-in{0%{opacity:0;transform:scale(.2)}60%{opacity:1;transform:scale(1.25)}100%{transform:scale(1)}}
+.pv{opacity:0;transition:opacity .15s}
+.pv.show{opacity:1}
+.trace.preview line{stroke-dasharray:6 7;animation:trace-flow .6s linear infinite}
+@keyframes trace-flow{to{stroke-dashoffset:-13}}
+.market-card{overflow:visible}
+.gain-chip{position:absolute;left:50%;top:100%;transform:translate(-50%,6px);font:900 12px/1 Doto,monospace;background:var(--yellow);color:#25251f;padding:4px 7px 3px;border-radius:999px;white-space:nowrap;z-index:4;box-shadow:0 2px 6px #0004;pointer-events:none}
+.player-score{position:relative}
+.score-pop{position:absolute;right:0;top:-6px;font:900 18px Doto,monospace;color:#25251f;background:#acd1c6;border-radius:999px;padding:3px 8px 2px;pointer-events:none;animation:score-pop 1.3s var(--ease) forwards}
+@keyframes score-pop{0%{opacity:0;transform:translateY(8px) scale(.7)}20%{opacity:1;transform:translateY(-10px) scale(1.05)}75%{opacity:1;transform:translateY(-14px)}100%{opacity:0;transform:translateY(-22px)}}
+
+@media(max-width:650px){
+.boards-row.has-focus{gap:10px;justify-content:center}
+.boards-row.has-focus .player-board{width:calc((100% - (var(--minis) - 1) * 10px) / var(--minis));max-width:42%;order:0}
+.boards-row.has-focus .player-board.focus{width:min(100%,370px);max-width:none;order:1}
+.boards-row.has-focus .player-board.focus .player-title strong{font-size:12px}
+.boards-row.has-focus .player-board:not(.focus) .player-score b{font-size:16px}
+.boards-row.has-focus .player-board:not(.focus) .trace{filter:none}
+.gain-chip{font-size:10px;padding:3px 5px 2px;transform:translate(-50%,3px)}
+.market-board{min-width:560px}
+.section-label{min-width:550px}
+.market-section{padding-bottom:18px;scrollbar-width:none}
+.turn-zone{min-height:0;margin-top:4px}
+.turn-copy h1{font-size:19px;margin:6px 0 4px}
+.hand-card{width:90px;margin:0 -4px}
+.hand{min-height:104px}
+}
+@media(max-width:650px){
+.step-dots{position:static;margin:10px 0 0}
+.market-section .section-label{position:sticky;left:0;min-width:0;width:calc(100vw - 34px)}
+}
